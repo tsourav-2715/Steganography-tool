@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Embed Data - Steganography Tool</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="shell narrow center fade-in">
+    <a class="home-link" href="/">🏠 Home</a>
+
+    <main class="panel">
+      <h1 class="title">📝 Embed Secret Data</h1>
+      <p class="subtitle">Hide text or files within an image using advanced steganography techniques</p>
+
+      <form id="encodeForm" class="panel" enctype="multipart/form-data" style="background: linear-gradient(135deg, #f8fafc, #f1f5f9);">
+        <div class="field">
+          <label for="cover_img">📷 Carrier Image (PNG/JPEG)</label>
+          <input type="file" id="cover_img" name="cover_img" accept="image/*" required>
+          <small style="color: var(--text-secondary); font-size: 0.875rem;">Select a PNG or JPEG image as the carrier for your secret data</small>
+        </div>
+
+        <div class="field">
+          <label for="payload_text">📝 Secret Text (Optional)</label>
+          <textarea id="payload_text" name="payload_text" rows="4" placeholder="Enter your secret message here..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="payload_file">📁 Secret File (Optional)</label>
+          <input type="file" id="payload_file" name="payload_file">
+          <small style="color: var(--text-secondary); font-size: 0.875rem;">Upload any file to be hidden within the carrier image</small>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="lsb">🔧 LSB Depth</label>
+            <select id="lsb" name="lsb">
+              <option value="1">1-bit (Maximum capacity)</option>
+              <option value="2" selected>2-bit (Balanced)</option>
+              <option value="4">4-bit (High quality)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="enc_mode">📊 Encoding Mode</label>
+            <select id="enc_mode" name="enc_mode">
+              <option value="0">Raw (Direct)</option>
+              <option value="1">Base64 (Encoded)</option>
+              <option value="2">Hexadecimal</option>
+              <option value="3">Binary String</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field" style="flex: 0 0 auto;">
+            <label class="tooltip">
+              🔒 AES Encryption
+              <span class="tooltip-text">Enable AES-256 encryption for maximum security</span>
+            </label>
+            <label style="display: flex; align-items: center; cursor: pointer;">
+              <input type="checkbox" name="encrypt" style="margin: 0 0.5rem 0 0;">
+              Enable Encryption
+            </label>
+          </div>
+
+          <div class="field" style="flex: 1;">
+            <label for="password">🔑 Password (if encrypted)</label>
+            <input type="password" id="password" name="password" placeholder="Enter encryption password">
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn" type="submit" id="embedBtn">
+            <span class="spinner" id="spinner" style="display: none;"></span>
+            🚀 Embed & Download
+          </button>
+        </div>
+      </form>
+
+      <!-- Capacity results -->
+      <div id="capacity" class="capacity-box" style="display: none;">
+        <h4 style="margin: 0 0 0.5rem 0; color: #0c4a6e;">📊 Capacity Analysis</h4>
+        <div id="capacity-details" style="font-family: monospace; font-size: 0.9rem;"></div>
+      </div>
+
+      <!-- Progress indicator -->
+      <div class="progress-container" id="progressContainer" style="display: none;">
+        <div class="progress-bar" id="progressBar" style="width: 0%;"></div>
+      </div>
+    </main>
+
+    <footer class="footline">
+      <p>🔒 Professional Steganography Tool | Batch-11</p>
+    </footer>
+  </div>
+
+  <canvas id="magicDust" style="position: fixed; top: 0; left: 0; pointer-events: none; z-index: -1;"></canvas>
+  <script src="/static/magic.js"></script>
+
+<script>
+async function updateCapacity(){
+  const capacityDiv = document.getElementById('capacity');
+  const capacityDetails = document.getElementById('capacity-details');
+  const form = document.getElementById('encodeForm');
+  const f = new FormData(form);
+
+  // Check if carrier image is selected
+  if (!f.get('cover_img')) {
+    capacityDiv.style.display = 'none';
+    return;
+  }
+
+  try {
+    const r = await fetch('/api/calc_capacity', {method: 'POST', body: f});
+    const j = await r.json();
+
+    if (j.error) {
+      capacityDetails.innerHTML = `<span style="color: var(--error-color);">⚠️ Error: ${j.error}</span>`;
+      capacityDiv.style.display = 'block';
+      return;
+    }
+
+    const total = parseInt(j.total);
+    const used = parseInt(j.used);
+    const remain = parseInt(j.remain);
+    const usagePercent = total > 0 ? (used / total * 100).toFixed(1) : 0;
+
+    capacityDetails.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+        <div style="text-align: center;">
+          <div style="font-size: 1.5rem; font-weight: 700; color: #0c4a6e;">${total.toLocaleString()}</div>
+          <div style="font-size: 0.8rem; color: #64748b;">Total Capacity</div>
+        </div>
+        <div style="text-align: center;">
+          <div style="font-size: 1.5rem; font-weight: 700; color: ${used > total ? 'var(--error-color)' : 'var(--warning-color)'};">${used.toLocaleString()}</div>
+          <div style="font-size: 0.8rem; color: #64748b;">Data Used</div>
+        </div>
+        <div style="text-align: center;">
+          <div style="font-size: 1.5rem; font-weight: 700; color: ${remain >= 0 ? 'var(--success-color)' : 'var(--error-color)'};">${remain.toLocaleString()}</div>
+          <div style="font-size: 0.8rem; color: #64748b;">Remaining</div>
+        </div>
+      </div>
+      <div style="background: ${used > total ? 'var(--error-color)' : 'var(--success-color)'}; height: 4px; border-radius: 2px; margin: 0.5rem 0;">
+        <div style="${used > total ? 'background: var(--warning-color);' : ''}height: 100%; width: ${Math.min(usagePercent, 100)}%; border-radius: 2px; transition: width 0.3s ease;"></div>
+      </div>
+      <div style="font-size: 0.9rem; color: #0c4a6e; text-align: center;">
+        ${usagePercent}% capacity used ${used > total ? '⚠️ (Data exceeds capacity!)' : '✅'}
+      </div>
+    `;
+
+    capacityDiv.style.display = 'block';
+  } catch(err) {
+    capacityDetails.innerHTML = `<span style="color: var(--error-color);">❌ Error calculating capacity: ${err.message}</span>`;
+    capacityDiv.style.display = 'block';
+  }
+}
+
+document.querySelectorAll("#encodeForm input, #encodeForm textarea, #encodeForm select")
+  .forEach(el => el.addEventListener('change', updateCapacity));
+
+// Enhanced form submission with better UX
+document.getElementById('encodeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  const submitBtn = document.getElementById('embedBtn');
+  const spinner = document.getElementById('spinner');
+  const progressContainer = document.getElementById('progressContainer');
+  const progressBar = document.getElementById('progressBar');
+
+  // Show loading state
+  submitBtn.disabled = true;
+  submitBtn.classList.add('loading');
+  spinner.style.display = 'inline-block';
+  progressContainer.style.display = 'block';
+
+  // Simulate progress (you can enhance this with actual progress tracking)
+  let progress = 0;
+  const progressInterval = setInterval(() => {
+    progress += Math.random() * 15;
+    if (progress > 90) progress = 90;
+    progressBar.style.width = progress + '%';
+  }, 200);
+
+  try {
+    const form = e.target;
+    const formData = new FormData();
+
+    // Add all form fields to FormData
+    for (let [key, value] of new FormData(form)) {
+      formData.append(key, value);
+    }
+
+    // Debug: Log form data
+    console.log('FormData contents:');
+    for (let [key, value] of formData.entries()) {
+      console.log(key, value);
+      console.log(`Type: ${value.constructor.name}, Size: ${value.size || 'N/A'}`);
+    }
+
+    // Additional debugging for file inputs
+    const fileInput = form.querySelector('input[name="payload_file"]');
+    if (fileInput && fileInput.files[0]) {
+      console.log('File details:', {
+        name: fileInput.files[0].name,
+        size: fileInput.files[0].size,
+        type: fileInput.files[0].type
+      });
+    }
+
+    const r = await fetch('/api/embed', {
+      method: 'POST',
+      body: formData
+    });
+
+    clearInterval(progressInterval);
+    progressBar.style.width = '100%';
+
+    if (r.status !== 200) {
+      const errorText = await r.text();
+      console.error('Server error:', errorText);
+      throw new Error(errorText || 'Unknown error occurred');
+    }
+
+    const blob = await r.blob();
+    console.log('Received blob:', blob.size, 'bytes');
+
+    if (blob.size === 0) {
+      throw new Error('Received empty file from server');
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'stego.png';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    // Show success message
+    progressContainer.style.display = 'none';
+    const successDiv = document.createElement('div');
+    successDiv.className = 'success-message';
+    successDiv.innerHTML = '✅ Success! Stego image downloaded successfully.';
+    document.getElementById('capacity').insertAdjacentElement('afterend', successDiv);
+
+    setTimeout(() => successDiv.remove(), 5000);
+
+  } catch (error) {
+    clearInterval(progressInterval);
+    progressContainer.style.display = 'none';
+
+    console.error('Client error:', error);
+
+    const errorDiv = document.createElement('div');
+    errorDiv.className = 'error-message';
+    errorDiv.innerHTML = `❌ Error: ${error.message}`;
+    document.getElementById('capacity').insertAdjacentElement('afterend', errorDiv);
+
+    setTimeout(() => errorDiv.remove(), 5000);
+
+  } finally {
+    // Reset button state
+    submitBtn.disabled = false;
+    submitBtn.classList.remove('loading');
+    spinner.style.display = 'none';
+  }
+});
+
+// Password field enhancement
+document.querySelector('input[name="encrypt"]').addEventListener('change', function() {
+  const passwordField = document.getElementById('password');
+  const passwordContainer = passwordField.closest('.field');
+
+  if (this.checked) {
+    passwordField.required = true;
+    passwordContainer.style.opacity = '1';
+  } else {
+    passwordField.required = false;
+    passwordField.value = '';
+    passwordContainer.style.opacity = '0.7';
+  }
+});
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+  updateCapacity();
+});
+</script>
+</body>
+</html>
+
